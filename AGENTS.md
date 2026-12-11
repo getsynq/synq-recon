@@ -432,7 +432,10 @@ uses integrations.
 If a stored credential exists, a local run reports its results to Coalesce
 Quality, even when all its databases are local. It logs the endpoint at `INFO`,
 and prints a link to the stored run to stderr. A reported run never sends row
-values. To send nothing and resolve no credential, pass `--no-report` or set
+values. `--run-url-file <path>` also writes the link to a file, for a CI
+pipeline. `run-remote --wait` and `trigger --wait` print and write the link of
+the cloud run in the same way. The CLI empties the file before the command
+starts, so the file is empty when there is no link. To send nothing and resolve no credential, pass `--no-report` or set
 `RECON_NO_REPORT`.
 
 `reporting.level: detailed` is for local runs only. Coalesce Quality does not
