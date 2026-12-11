@@ -288,6 +288,27 @@ gives the defaults, the precedence and examples. The traps:
 - `check-config --db` reports every column that `exact` cannot compare. A run
   stops at the first one.
 
+### Match percentage and `match_threshold`
+
+A `row_checksum` run that matches, or that drills the whole dataset, reports a
+match percentage: the keys on both sides with equal values, against all the
+keys on either side. A key on one side only counts once. The drill text output
+shows it as `Match:`, and the audit log stores it as `match_result`.
+
+- Set `match_threshold: 95` on a `row_checksum` reconciliation to accept a run
+  at 95% or more. Such a run reports `within_threshold` instead of `mismatched`,
+  and exits `0`. The value is a percentage from 0 to 100, not a fraction: `0.95`
+  is 0.95% and loads with a warning. Other modes refuse it.
+- With `match_threshold`, the drill compares each differing segment row by row,
+  also at `reporting.level: count_only`. It counts the rows but reports no key.
+  This adds one query on each side for each differing segment.
+- Without `match_threshold`, `count_only` does not count the differing rows,
+  and the output reads `Match: not measured`. Set `match_threshold`, or
+  `reporting.level: with_keys`, to measure it. The audit log then has
+  `match_result.lower_bound: true`, and its percentage is not the real one.
+- A segment that fails is never accepted, so a run with a failed segment
+  reports `mismatched` at any percentage.
+
 ---
 
 ## 5. Reading the output
