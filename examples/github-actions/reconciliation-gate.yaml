@@ -1,0 +1,62 @@
+# Runs a reconciliation suite on each pull request and fails the check if the
+# data differs.
+#
+# Copy this file to .github/workflows/ in your repository, then set the values
+# marked "CHANGE" below. The README beside this file explains each step.
+name: Reconciliation gate
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+# A new push to the pull request cancels the run of the previous push.
+concurrency:
+  group: reconciliation-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  # CHANGE: the suite to run, relative to the repository root.
+  RECON_SUITE: reconciliation/suite.yaml
+  # CHANGE: the CLI release to install. Pin a version, so that a new release
+  # does not change your pipeline without a review.
+  SYNQ_RECON_VERSION: 0.15.2
+
+jobs:
+  reconcile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install synq-recon
+        run: |
+          set -euo pipefail
+          curl -fsSL "https://github.com/getsynq/synq-recon/releases/download/v${SYNQ_RECON_VERSION}/synq-recon_${SYNQ_RECON_VERSION}_linux_amd64.tar.gz" \
+            | tar -xz -C "${RUNNER_TEMP}" synq-recon
+          echo "${RUNNER_TEMP}" >> "${GITHUB_PATH}"
+
+      - name: Check the suite
+        run: synq-recon check-config "${RECON_SUITE}"
+
+      # Exit code 0: every reconciliation matched. 1: the data differs.
+      # 2: a reconciliation could not run. 3: the command failed.
+      # Any code other than 0 fails this step, and so the check.
+      - name: Run the reconciliation
+        env:
+          # CHANGE: the variables that the connections of your suite read,
+          # for example `password: ${WAREHOUSE_PASSWORD}`.
+          WAREHOUSE_PASSWORD: ${{ secrets.WAREHOUSE_PASSWORD }}
+          # Optional: report the run to Coalesce Quality with an API client
+          # that has SCOPE_RECON_EDIT. Without it, the run stays local.
+          QUALITY_CLIENT_ID: ${{ secrets.QUALITY_CLIENT_ID }}
+          QUALITY_CLIENT_SECRET: ${{ secrets.QUALITY_CLIENT_SECRET }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${QUALITY_CLIENT_ID}" ]]; then
+            export RECON_NO_REPORT=1
+          fi
+          # CHANGE: point the suite at the data that this pull request built,
+          # for example: --var target_schema="pr_${{ github.event.pull_request.number }}"
+          synq-recon run-check "${RECON_SUITE}" -o table

@@ -13,6 +13,7 @@ This directory contains user-friendly business scenario examples using in-memory
 | `etl-pipeline.yaml` | Operational vs reporting daily sales (aggregate mode) |
 | `time-travel.yaml` | Snowflake time-travel snapshot comparison (needs real DWH) |
 | `config.yaml` | Production template with PostgreSQL/Snowflake examples |
+| `github-actions/` | GitHub Actions workflows that run a suite on each pull request and post the result as a comment |
 
 ## Quick Start
 

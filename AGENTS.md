@@ -340,6 +340,11 @@ several statuses, separated by commas or with the flag repeated
 (`--fail-on mismatched,within_threshold`). The list replaces the default.
 `--fail-on=passed` makes a check for data that must differ.
 
+To run a suite on each pull request, start from the GitHub Actions workflows in
+`examples/github-actions/`. One fails the check on a difference. The other also
+posts the result of `run-check -o json` as a pull request comment. See
+[the examples on GitHub](https://github.com/getsynq/synq-recon/tree/main/examples/github-actions).
+
 ### Audit logs
 
 `--audit-log <path>` writes the full record of a run as JSON: every query,

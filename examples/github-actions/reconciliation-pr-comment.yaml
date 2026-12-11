@@ -1,0 +1,111 @@
+# Runs a reconciliation suite on each pull request, posts the result as a
+# pull request comment, and fails the check if the data differs.
+#
+# Copy this file to .github/workflows/ and recon-comment.sh to
+# .github/scripts/ in your repository, then set the values marked "CHANGE"
+# below. The README beside this file explains each step.
+name: Reconciliation
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+  # To post and update the comment.
+  pull-requests: write
+
+# A new push to the pull request cancels the run of the previous push.
+concurrency:
+  group: reconciliation-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  # CHANGE: the suite to run, relative to the repository root.
+  RECON_SUITE: reconciliation/suite.yaml
+  # CHANGE: the CLI release to install. Pin a version, so that a new release
+  # does not change your pipeline without a review.
+  SYNQ_RECON_VERSION: 0.15.2
+  # The formatter script, copied from beside this file.
+  RECON_COMMENT_SCRIPT: .github/scripts/recon-comment.sh
+
+jobs:
+  reconcile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install synq-recon
+        run: |
+          set -euo pipefail
+          curl -fsSL "https://github.com/getsynq/synq-recon/releases/download/v${SYNQ_RECON_VERSION}/synq-recon_${SYNQ_RECON_VERSION}_linux_amd64.tar.gz" \
+            | tar -xz -C "${RUNNER_TEMP}" synq-recon
+          echo "${RUNNER_TEMP}" >> "${GITHUB_PATH}"
+
+      - name: Check the suite
+        run: synq-recon check-config "${RECON_SUITE}"
+
+      # This step always succeeds. It keeps the exit code for the last step,
+      # so that the comment is posted also when the data differs.
+      - name: Run the reconciliation
+        id: recon
+        env:
+          # CHANGE: the variables that the connections of your suite read,
+          # for example `password: ${WAREHOUSE_PASSWORD}`.
+          WAREHOUSE_PASSWORD: ${{ secrets.WAREHOUSE_PASSWORD }}
+          # Optional: report the run to Coalesce Quality with an API client
+          # that has SCOPE_RECON_EDIT. Then the comment links to the run.
+          QUALITY_CLIENT_ID: ${{ secrets.QUALITY_CLIENT_ID }}
+          QUALITY_CLIENT_SECRET: ${{ secrets.QUALITY_CLIENT_SECRET }}
+        run: |
+          set -uo pipefail
+          if [[ -z "${QUALITY_CLIENT_ID}" ]]; then
+            export RECON_NO_REPORT=1
+          fi
+          # Results go to stdout. --run-url-file receives the link to the
+          # reported run, and stays empty when the run is not reported.
+          # CHANGE: point the suite at the data that this pull request built,
+          # for example: --var target_schema="pr_${{ github.event.pull_request.number }}"
+          # The step shell runs with -e, so "|| code=$?" keeps a failure from
+          # stopping the step.
+          code=0
+          synq-recon run-check "${RECON_SUITE}" -o json \
+            --run-url-file "${RUNNER_TEMP}/run-url" > "${RUNNER_TEMP}/recon.json" || code=$?
+          echo "exit_code=${code}" >> "${GITHUB_OUTPUT}"
+          echo "run_url=$(cat "${RUNNER_TEMP}/run-url" 2>/dev/null || true)" >> "${GITHUB_OUTPUT}"
+
+      - name: Write the comment
+        env:
+          EXIT_CODE: ${{ steps.recon.outputs.exit_code }}
+          RUN_URL: ${{ steps.recon.outputs.run_url }}
+        run: |
+          set -euo pipefail
+          bash "${RECON_COMMENT_SCRIPT}" "${RUNNER_TEMP}/recon.json" "${EXIT_CODE}" "${RUN_URL}" \
+            > "${RUNNER_TEMP}/comment.md"
+          cat "${RUNNER_TEMP}/comment.md" >> "${GITHUB_STEP_SUMMARY}"
+
+      # Updates the comment of an earlier run, so the pull request has one
+      # reconciliation comment. A pull request from a fork gets no comment,
+      # because its token cannot write to this repository.
+      - name: Post the comment
+        if: github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          marker=$(head -n 1 "${RUNNER_TEMP}/comment.md")
+          comment_id=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/comments" \
+            --jq "map(select(.body | startswith(\"${marker}\"))) | .[].id" | tail -n 1)
+          if [[ -n "${comment_id}" ]]; then
+            gh api --method PATCH "repos/${GITHUB_REPOSITORY}/issues/comments/${comment_id}" \
+              -F "body=@${RUNNER_TEMP}/comment.md" > /dev/null
+          else
+            gh api --method POST "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/comments" \
+              -F "body=@${RUNNER_TEMP}/comment.md" > /dev/null
+          fi
+
+      - name: Fail if the data differs
+        env:
+          EXIT_CODE: ${{ steps.recon.outputs.exit_code }}
+        run: exit "${EXIT_CODE}"

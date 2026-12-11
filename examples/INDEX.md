@@ -11,6 +11,7 @@ examples/                        # User-friendly business scenarios
   etl-pipeline.yaml              # ETL pipeline validation (aggregate mode)
   time-travel.yaml               # Snapshot comparison (requires real DWH)
   config.yaml                    # Production-ready template with connection examples
+  github-actions/                 # Pull request workflows: gate, and gate with a PR comment
   fixtures/                      # SQL setup files for examples
     ecommerce.sql                # Payment gateway, warehouse, inventory tables
     ecommerce-aggregate-source.sql  # Revenue source (operational DB)
@@ -76,6 +77,7 @@ The full command surface is in [the operating guide](../AGENTS.md).
 | `etl-pipeline.yaml` | Operational vs reporting daily sales (aggregate mode) |
 | `time-travel.yaml` | Snowflake time-travel snapshot comparison (needs real DWH) |
 | `config.yaml` | Production template with PostgreSQL/Snowflake examples |
+| `github-actions/` | GitHub Actions workflows that run a suite on each pull request and post the result as a comment |
 
 ## Tests (Feature/Algorithm Checks)
 
