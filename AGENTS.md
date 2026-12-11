@@ -227,6 +227,8 @@ editor, point it at the schema:
   `source has N columns but target has M columns`. Narrow both sides with
   `columns:`, or remove the extra columns with `exclude_columns:`. `row_count`
   reads no columns, so it needs only the key columns on both sides.
+  The failed reconciliation lists the columns that differ under
+  `Schema differences`, so you can see which ones to narrow.
 - Names that differ only in case match automatically. For other names, use
   `column_mapping`.
 - Write a name as you write it unquoted, and quote only to pin it. The tool
@@ -321,6 +323,33 @@ synq-recon run-drill suite.yaml --include orders-daily -o json \
 
 Logs go to stderr and results go to stdout. When you pipe `-o json`, use
 `2>/dev/null`, never `2>&1`.
+
+### Schema differences
+
+Each run compares the columns of the two sides before it compares the data.
+The text report lists each column that differs under `Schema differences`, and
+`-o json` and the audit log put them in `schema_differences`:
+
+| Kind | Meaning |
+|---|---|
+| `removed_from_target` | The source has the column and the target does not. |
+| `added_on_target` | The target has the column and the source does not. |
+| `type_changed` | Both sides have the column with different types. |
+
+Columns pair by name, case ignored, or by `column_mapping`. On one kind of
+database any difference in the declared type counts, also a length or a scale.
+Between two kinds the type names differ for the same data, so only a different
+kind of value counts (a number against text, a date against a timestamp), or
+two decimals with different scales.
+
+A schema difference does not change the result. A reconciliation whose values
+match still passes, and a wider side still fails as above. In the audit log the
+kinds are `COLUMN_DIFFERENCE_KIND_*` values.
+
+```bash
+synq-recon run-check suite.yaml -o json \
+  | jq -r '.results[] | .name as $n | .schema_differences[]? | "\($n): \(.kind) \(.source_column // .target_column)"'
+```
 
 ### Exit codes
 
