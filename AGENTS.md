@@ -354,6 +354,15 @@ jq -r '.reconciliations[].stages[].quick_check_result? | select(.) | "\(.source_
 jq -r '.reconciliations[].stages[].bisection_result?.mismatch_leaves[]?.segment | "\(.min_key)..\(.max_key)"' audit.json
 ```
 
+To see which rows a run compared, read `window_result` (the start and end of
+the window, its lookback and strategy, and the filter each side got) and
+`cutoff_result` (the watermarks, the cutoff value and the filter each side
+got). A reconciliation without a window or a cutoff has no such field.
+
+```bash
+jq -r '.reconciliations[] | "\(.reconciliation.name): \(.window_result.start // "-")..\(.window_result.end // "-") cutoff \(.cutoff_result.cutoff_value // "-")"' audit.json
+```
+
 Each mismatch leaf has a `drill_stop_reason`, `diff_queries` with SQL for both
 sides, and all the `mismatch_types` that apply:
 
